@@ -385,7 +385,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	ssize_t ret = 0;
 	size_t total_len = iov_iter_count(from);
 	bool was_empty = false;
-	bool wake_next_writer = false;
+	bool wake_next_writer;
 	bool is_full = false;
 	bool end = false;
 	struct pipe_write_buf pipe_write_buf[PIPE_DEF_BUFFERS];
@@ -408,6 +408,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		return 0;
 
 again:
+	wake_next_writer = false;
 	i = 0;
 	j = 0;
 	mutex_lock(&pipe->mutex);
@@ -442,6 +443,7 @@ again:
 				if (!ret)
 					ret = error;
 				mutex_unlock(&pipe->mutex);
+				end = true;
 				goto out;
 			}
 			size_t n = copy_page_from_iter(buf->page, offset, chars, from);
@@ -449,6 +451,7 @@ again:
 				mutex_unlock(&pipe->mutex);
 				if (!ret)
 					ret = -EFAULT;
+				end = true;
 				goto out;
 			}
 
@@ -456,15 +459,17 @@ again:
 			ret += n;
 			if (!iov_iter_count(from)) {
 				mutex_unlock(&pipe->mutex);
+				end = true;
 				goto out;
 			}
 		}
 	}
 	mutex_unlock(&pipe->mutex);
 
+	total_len = iov_iter_count(from);
 	int total_to_copy = 0;
 	//unsigned int free_bufs = READ_ONCE(pipe->max_usage) - pipe_buf_usage(pipe);
-	for (i = 0; i < min(PIPE_DEF_BUFFERS, DIV_ROUND_UP(iov_iter_count(from), PAGE_SIZE)); ++i) {
+	for (i = 0; i < min(PIPE_DEF_BUFFERS, DIV_ROUND_UP(total_len, PAGE_SIZE)); ++i) {
 		struct page *page = alloc_page(GFP_HIGHUSER | __GFP_ACCOUNT);
 		if (!page)
 			break;
@@ -552,14 +557,6 @@ again:
 	}
 	is_full = pipe_full(pipe->head, pipe->tail, pipe->max_usage);
 	mutex_unlock(&pipe->mutex);
-	if (was_empty)
-		wake_up_interruptible_sync_poll(&pipe->rd_wait, EPOLLIN | EPOLLRDNORM);
-	kill_fasync(&pipe->fasync_readers, SIGIO, POLL_IN);
-
-	if (iov_iter_count(from) && !end) {
-		//printk("goto again\n");
-		goto again;
-	}
 
 out:
 	if (is_full)
@@ -581,6 +578,12 @@ out:
 	kill_fasync(&pipe->fasync_readers, SIGIO, POLL_IN);
 	if (wake_next_writer)
 		wake_up_interruptible_sync_poll(&pipe->wr_wait, EPOLLOUT | EPOLLWRNORM);
+
+	if (iov_iter_count(from) && !end) {
+		//printk("goto again\n");
+		total_len = iov_iter_count(from);
+		goto again;
+	}
 
 	for (;j < i; ++j)
 		put_page(pipe_write_buf[j].page);
