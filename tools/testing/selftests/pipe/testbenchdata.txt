@@ -1,0 +1,250 @@
+Linux fedora 7.4.0-rc4+ #216 SMP PREEMPT_DYNAMIC Mon Nov 23 13:55:33 -03 2026 x86_64 GNU/Linux
+
+pid=489589
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=32768 memory_pressure=no
+writes: total=965019 rate=32167/s
+throughput_MBps: 2010.46
+lat_avg_ns: 31060
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 65535
+lat_max_ns: 2852833
+pid=489683
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=131072 memory_pressure=no
+writes: total=1224515 rate=40817/s
+throughput_MBps: 2551.07
+lat_avg_ns: 24471
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 65535
+lat_max_ns: 775968
+pid=489758
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=262144 memory_pressure=no
+writes: total=1328445 rate=44282/s
+throughput_MBps: 2767.59
+lat_avg_ns: 22555
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 32767
+lat_max_ns: 734827
+pid=489827
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=524288 memory_pressure=no
+writes: total=1298783 rate=43293/s
+throughput_MBps: 2705.80
+lat_avg_ns: 23071
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 32767
+lat_max_ns: 642939
+pid=489899
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=1048576 memory_pressure=no
+writes: total=1392819 rate=46427/s
+throughput_MBps: 2901.71
+lat_avg_ns: 21511
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 65535
+lat_max_ns: 764913
+pid=489929
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=32768 memory_pressure=no
+writes: total=1097140 rate=36571/s
+throughput_MBps: 2285.71
+lat_avg_ns: 218683
+lat_p50_ns_upper: 262143
+lat_p99_ns_upper: 524287
+lat_max_ns: 2241903
+pid=490018
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=131072 memory_pressure=no
+writes: total=878155 rate=29272/s
+throughput_MBps: 1829.49
+lat_avg_ns: 273234
+lat_p50_ns_upper: 262143
+lat_p99_ns_upper: 1048575
+lat_max_ns: 6418376
+pid=490059
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=262144 memory_pressure=no
+writes: total=845745 rate=28192/s
+throughput_MBps: 1761.97
+lat_avg_ns: 283685
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 1048575
+lat_max_ns: 5089124
+pid=490151
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=524288 memory_pressure=no
+writes: total=843918 rate=28131/s
+throughput_MBps: 1758.16
+lat_avg_ns: 284294
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 1048575
+lat_max_ns: 4498721
+pid=490194
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=1048576 memory_pressure=no
+writes: total=837395 rate=27913/s
+throughput_MBps: 1744.57
+lat_avg_ns: 286515
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 1048575
+lat_max_ns: 3758640
+pid=490286
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=32768 memory_pressure=no
+writes: total=1064890 rate=35496/s
+throughput_MBps: 2218.52
+lat_avg_ns: 450688
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 2097151
+lat_max_ns: 5804741
+pid=490386
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=131072 memory_pressure=no
+writes: total=878076 rate=29269/s
+throughput_MBps: 1829.33
+lat_avg_ns: 546595
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 8388607
+lat_max_ns: 17119206
+pid=490497
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=262144 memory_pressure=no
+writes: total=880709 rate=29357/s
+throughput_MBps: 1834.81
+lat_avg_ns: 544969
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 8388607
+lat_max_ns: 17931808
+pid=490591
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=524288 memory_pressure=no
+writes: total=892423 rate=29747/s
+throughput_MBps: 1859.21
+lat_avg_ns: 537808
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 8388607
+lat_max_ns: 18555972
+pid=490689
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=1048576 memory_pressure=no
+writes: total=886085 rate=29536/s
+throughput_MBps: 1846.01
+lat_avg_ns: 541653
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 8388607
+lat_max_ns: 22314567
+
+
+
+
+
+
+Linux fedora 7.4.0-rc4pipe+ #261 SMP PREEMPT_DYNAMIC Tue Dec  1 16:10:58 -03 2026 x86_64 GNU/Linux
+
+pid=7841
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=32768 memory_pressure=no
+writes: total=898746 rate=29958/s
+throughput_MBps: 1872.39
+lat_avg_ns: 33347
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 131071
+lat_max_ns: 1450911
+pid=7896
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=131072 memory_pressure=no
+writes: total=1204786 rate=40160/s
+throughput_MBps: 2509.97
+lat_avg_ns: 24869
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 131071
+lat_max_ns: 798662
+pid=7902
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=262144 memory_pressure=no
+writes: total=1188890 rate=39630/s
+throughput_MBps: 2476.85
+lat_avg_ns: 25201
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 131071
+lat_max_ns: 1084926
+pid=7913
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=524288 memory_pressure=no
+writes: total=1218195 rate=40606/s
+throughput_MBps: 2537.91
+lat_avg_ns: 24597
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 131071
+lat_max_ns: 1344587
+pid=7917
+config: writers=1 readers=1 msgsize=65536 duration=30 pipe_size=1048576 memory_pressure=no
+writes: total=1024965 rate=34166/s
+throughput_MBps: 2135.34
+lat_avg_ns: 29239
+lat_p50_ns_upper: 32767
+lat_p99_ns_upper: 131071
+lat_max_ns: 973578
+pid=7938
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=32768 memory_pressure=no
+writes: total=1206975 rate=40232/s
+throughput_MBps: 2514.53
+lat_avg_ns: 198781
+lat_p50_ns_upper: 262143
+lat_p99_ns_upper: 1048575
+lat_max_ns: 2455277
+pid=8011
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=131072 memory_pressure=no
+writes: total=1381188 rate=46040/s
+throughput_MBps: 2877.47
+lat_avg_ns: 173701
+lat_p50_ns_upper: 262143
+lat_p99_ns_upper: 524287
+lat_max_ns: 7458013
+pid=8142
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=262144 memory_pressure=no
+writes: total=1346597 rate=44887/s
+throughput_MBps: 2805.41
+lat_avg_ns: 178165
+lat_p50_ns_upper: 262143
+lat_p99_ns_upper: 524287
+lat_max_ns: 2301456
+pid=8205
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=524288 memory_pressure=no
+writes: total=1296118 rate=43204/s
+throughput_MBps: 2700.25
+lat_avg_ns: 185098
+lat_p50_ns_upper: 262143
+lat_p99_ns_upper: 1048575
+lat_max_ns: 1990539
+pid=8235
+config: writers=8 readers=8 msgsize=65536 duration=30 pipe_size=1048576 memory_pressure=no
+writes: total=1281432 rate=42714/s
+throughput_MBps: 2669.65
+lat_avg_ns: 187221
+lat_p50_ns_upper: 262143
+lat_p99_ns_upper: 1048575
+lat_max_ns: 2762046
+pid=8305
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=32768 memory_pressure=no
+writes: total=1200529 rate=40018/s
+throughput_MBps: 2501.10
+lat_avg_ns: 399761
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 2097151
+lat_max_ns: 4338421
+pid=8342
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=131072 memory_pressure=no
+writes: total=1323175 rate=44106/s
+throughput_MBps: 2756.61
+lat_avg_ns: 362698
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 2097151
+lat_max_ns: 7306169
+pid=8379
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=262144 memory_pressure=no
+writes: total=1322921 rate=44097/s
+throughput_MBps: 2756.09
+lat_avg_ns: 362767
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 4194303
+lat_max_ns: 11078718
+pid=8416
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=524288 memory_pressure=no
+writes: total=1350969 rate=45032/s
+throughput_MBps: 2814.52
+lat_avg_ns: 355235
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 4194303
+lat_max_ns: 11136855
+pid=8450
+config: writers=16 readers=16 msgsize=65536 duration=30 pipe_size=1048576 memory_pressure=no
+writes: total=1363025 rate=45434/s
+throughput_MBps: 2839.64
+lat_avg_ns: 352093
+lat_p50_ns_upper: 524287
+lat_p99_ns_upper: 4194303
+lat_max_ns: 10068622
