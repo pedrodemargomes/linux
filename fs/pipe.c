@@ -411,60 +411,62 @@ again:
 	wake_next_writer = false;
 	i = 0;
 	j = 0;
-	mutex_lock(&pipe->mutex);
-	if (!pipe->readers) {
-		if ((iocb->ki_flags & IOCB_NOSIGNAL) == 0)
-			send_sig(SIGPIPE, current, 0);
-		if (!ret)
-			ret = -EPIPE;
-		mutex_unlock(&pipe->mutex);
-		end = true;
-		goto out;
-	}
-	/*
-	 * If it wasn't empty we try to merge new data into
-	 * the last buffer.
-	 *
-	 * That naturally merges small writes, but it also
-	 * page-aligns the rest of the writes for large writes
-	 * spanning multiple pages.
-	 */
-	was_empty = pipe_empty(pipe->head, pipe->tail);
-	head = pipe->head;
 	size_t chars = total_len & (PAGE_SIZE-1);
-	if (chars && !was_empty) {
-		struct pipe_buffer *buf = pipe_buf(pipe, head - 1);
-		int offset = buf->offset + buf->len;
+	if (chars) {
+		mutex_lock(&pipe->mutex);
+		if (!pipe->readers) {
+			if ((iocb->ki_flags & IOCB_NOSIGNAL) == 0)
+				send_sig(SIGPIPE, current, 0);
+			if (!ret)
+				ret = -EPIPE;
+			mutex_unlock(&pipe->mutex);
+			end = true;
+			goto out;
+		}
+		/*
+		 * If it wasn't empty we try to merge new data into
+		 * the last buffer.
+		 *
+		 * That naturally merges small writes, but it also
+		 * page-aligns the rest of the writes for large writes
+		 * spanning multiple pages.
+		 */
+		was_empty = pipe_empty(pipe->head, pipe->tail);
+		head = pipe->head;
+		if (chars && !was_empty) {
+			struct pipe_buffer *buf = pipe_buf(pipe, head - 1);
+			int offset = buf->offset + buf->len;
 
-		if ((buf->flags & PIPE_BUF_FLAG_CAN_MERGE) &&
-		    offset + chars <= PAGE_SIZE) {
-			int error = pipe_buf_confirm(pipe, buf);
-			if (error) {
-				if (!ret)
-					ret = error;
-				mutex_unlock(&pipe->mutex);
-				end = true;
-				goto out;
-			}
-			size_t n = copy_page_from_iter(buf->page, offset, chars, from);
-			if (unlikely(n < chars)) {
-				mutex_unlock(&pipe->mutex);
-				if (!ret)
-					ret = -EFAULT;
-				end = true;
-				goto out;
-			}
+			if ((buf->flags & PIPE_BUF_FLAG_CAN_MERGE) &&
+			    offset + chars <= PAGE_SIZE) {
+				int error = pipe_buf_confirm(pipe, buf);
+				if (error) {
+					if (!ret)
+						ret = error;
+					mutex_unlock(&pipe->mutex);
+					end = true;
+					goto out;
+				}
+				size_t n = copy_page_from_iter(buf->page, offset, chars, from);
+				if (unlikely(n < chars)) {
+					mutex_unlock(&pipe->mutex);
+					if (!ret)
+						ret = -EFAULT;
+					end = true;
+					goto out;
+				}
 
-			buf->len += n;
-			ret += n;
-			if (!iov_iter_count(from)) {
-				mutex_unlock(&pipe->mutex);
-				end = true;
-				goto out;
+				buf->len += n;
+				ret += n;
+				if (!iov_iter_count(from)) {
+					mutex_unlock(&pipe->mutex);
+					end = true;
+					goto out;
+				}
 			}
 		}
+		mutex_unlock(&pipe->mutex);
 	}
-	mutex_unlock(&pipe->mutex);
 
 	total_len = iov_iter_count(from);
 	int total_to_copy = 0;
