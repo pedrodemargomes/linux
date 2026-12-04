@@ -162,20 +162,21 @@ static void anon_pipe_prefill_and_lock(struct pipe_inode_info *pipe, size_t tota
 		pages[n++] = page;
 	}
 
-	mutex_lock(&pipe->mutex);
+	spin_lock(&pipe->prealloc.lock);
 	while (n && anon_pipe_prealloc_push(&pipe->prealloc, pages[n - 1]))
 		n--;
-
+	spin_unlock(&pipe->prealloc.lock);
 	/*
 	 * Just flush any extra page that got affected by the TOCTOU
 	 * effect
 	 */
 	while (n)
 		put_page(pages[--n]);
+	mutex_lock(&pipe->mutex);
 }
 
 /*
- * Called with pipe->mutex held. Trim the pool down to PIPE_PREALLOC_KEEP under
+ * Trim the pool down to PIPE_PREALLOC_KEEP under
  * the lock, drop it, then free the excess outside the critical section.
  */
 static void anon_pipe_trim_and_unlock(struct pipe_inode_info *pipe)
@@ -183,9 +184,11 @@ static void anon_pipe_trim_and_unlock(struct pipe_inode_info *pipe)
 	struct page *excess[PIPE_PREALLOC_MAX];
 	unsigned int nexcess = 0;
 
-	while (pipe->prealloc.count > PIPE_PREALLOC_KEEP)
+	spin_lock(&pipe->prealloc.lock);
+	while (pipe->prealloc.count > PIPE_PREALLOC_KEEP) {
 		excess[nexcess++] = anon_pipe_prealloc_pop(&pipe->prealloc);
-	mutex_unlock(&pipe->mutex);
+	}
+	spin_unlock(&pipe->prealloc.lock);
 
 	while (nexcess)
 		put_page(excess[--nexcess]);
@@ -196,7 +199,9 @@ static struct page *anon_pipe_get_page(struct pipe_inode_info *pipe)
 	struct page *page;
 
 	/* Drain the prealloc pool before allocating. Called with mutex held. */
+	spin_lock(&pipe->prealloc.lock);
 	page = anon_pipe_prealloc_pop(&pipe->prealloc);
+	spin_unlock(&pipe->prealloc.lock);
 	if (page)
 		return page;
 
@@ -207,9 +212,13 @@ static struct page *anon_pipe_get_page(struct pipe_inode_info *pipe)
 static void anon_pipe_put_page(struct pipe_inode_info *pipe,
 			       struct page *page)
 {
-	if (page_count(page) == 1 &&
-	    anon_pipe_prealloc_push(&pipe->prealloc, page))
-		return;
+	if (page_count(page) == 1) {
+		spin_lock(&pipe->prealloc.lock);
+		bool ret = anon_pipe_prealloc_push(&pipe->prealloc, page);
+		spin_unlock(&pipe->prealloc.lock);
+		if (ret)
+			return;
+	}
 
 	put_page(page);
 }
@@ -425,7 +434,8 @@ anon_pipe_read(struct kiocb *iocb, struct iov_iter *to)
 	}
 	if (pipe_is_empty(pipe))
 		wake_next_reader = false;
-	/* Consumed buffers may have refilled the pool; trim it and unlock. */
+	mutex_unlock(&pipe->mutex);
+	/* Consumed buffers may have refilled the pool; trim it */
 	anon_pipe_trim_and_unlock(pipe);
 
 	if (wake_writer)
@@ -611,6 +621,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 out:
 	if (pipe_is_full(pipe))
 		wake_next_writer = false;
+	mutex_unlock(&pipe->mutex);
 	anon_pipe_trim_and_unlock(pipe);
 
 	/*
@@ -868,6 +879,7 @@ struct pipe_inode_info *alloc_pipe_info(void)
 		pipe->nr_accounted = pipe_bufs;
 		pipe->user = user;
 		mutex_init(&pipe->mutex);
+		spin_lock_init(&pipe->prealloc.lock);
 		lock_set_cmp_fn(&pipe->mutex, pipe_lock_cmp_fn, NULL);
 		return pipe;
 	}

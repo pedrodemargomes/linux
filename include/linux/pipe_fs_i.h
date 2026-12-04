@@ -63,6 +63,7 @@ union pipe_index {
  *	struct anon_pipe_prealloc - per-pipe page preallocation pool
  *	@pages: array of cached pages (pool)
  *	@count: number of pages currently in the pool
+ *	@lock: Used to synchronize access to pages
  *
  * Each pipe keeps a small bounded pool of preallocated pages to reduce
  * allocation overhead during writes. The pool is bounded at PIPE_PREALLOC_MAX
@@ -70,8 +71,8 @@ union pipe_index {
  */
 struct anon_pipe_prealloc {
 	struct page *pages[PIPE_PREALLOC_MAX];
-
 	unsigned int __data_racy count;
+	spinlock_t lock;
 };
 
 /**
