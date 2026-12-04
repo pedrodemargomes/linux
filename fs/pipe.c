@@ -470,6 +470,11 @@ static inline bool pipe_writable(const struct pipe_inode_info *pipe)
 		!READ_ONCE(pipe->readers);
 }
 
+struct pipe_write_buf {
+        struct page *page;
+        size_t len;
+};
+
 static ssize_t
 anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 {
@@ -481,6 +486,8 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	ssize_t chars;
 	bool was_empty = false;
 	bool wake_next_writer = false;
+	struct pipe_write_buf pipe_write_buf[PIPE_PREALLOC_MAX];
+	int i, pipe_write_buf_len = 0;
 
 	/*
 	 * Reject writing to watch queue pipes before the point where we lock
@@ -498,12 +505,31 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	if (unlikely(total_len == 0))
 		return 0;
 
+	total_len = iov_iter_count(from);
+        int total_to_copy = 0;
+        for (i = 0; i < min(PIPE_PREALLOC_MAX, DIV_ROUND_UP(total_len, PAGE_SIZE)); ++i) {
+		struct page *page = anon_pipe_get_page(pipe);
+                if (!page)
+                        break;
+                pipe_write_buf[i].page = page;
+
+                int copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
+                if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
+			anon_pipe_put_page(pipe, page);
+                        break;
+                }
+                pipe_write_buf[i].len = copied;
+                total_to_copy += copied;
+        }
+	pipe_write_buf_len = i;
+
 	anon_pipe_prefill_and_lock(pipe, total_len);
 
 	if (!pipe->readers) {
 		if ((iocb->ki_flags & IOCB_NOSIGNAL) == 0)
 			send_sig(SIGPIPE, current, 0);
 		ret = -EPIPE;
+		iov_iter_revert(from, total_to_copy);
 		goto out;
 	}
 
@@ -524,6 +550,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 
 		if ((buf->flags & PIPE_BUF_FLAG_CAN_MERGE) &&
 		    offset + chars <= PAGE_SIZE) {
+			iov_iter_revert(from, total_to_copy);
 			ret = pipe_buf_confirm(pipe, buf);
 			if (ret)
 				goto out;
@@ -546,6 +573,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 				send_sig(SIGPIPE, current, 0);
 			if (!ret)
 				ret = -EPIPE;
+			iov_iter_revert(from, total_to_copy);
 			break;
 		}
 
@@ -555,19 +583,25 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 			struct page *page;
 			int copied;
 
-			page = anon_pipe_get_page(pipe);
-			if (unlikely(!page)) {
-				if (!ret)
-					ret = -ENOMEM;
-				break;
-			}
-
-			copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
-			if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
-				anon_pipe_put_page(pipe, page);
-				if (!ret)
-					ret = -EFAULT;
-				break;
+			if (pipe_write_buf_len > 0) {
+				pipe_write_buf_len--;
+				page = pipe_write_buf[pipe_write_buf_len].page;
+				copied = pipe_write_buf[pipe_write_buf_len].len;
+				total_to_copy -= copied;
+			} else {
+				page = anon_pipe_get_page(pipe);
+				if (unlikely(!page)) {
+					if (!ret)
+						ret = -ENOMEM;
+					break;
+				}
+				copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
+				if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
+					anon_pipe_put_page(pipe, page);
+					if (!ret)
+						ret = -EFAULT;
+					break;
+				}
 			}
 
 			pipe->head = head + 1;
@@ -584,7 +618,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 			buf->len = copied;
 			ret += copied;
 
-			if (!iov_iter_count(from))
+			if (!iov_iter_count(from) && !pipe_write_buf_len)
 				break;
 
 			continue;
