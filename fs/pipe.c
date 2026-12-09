@@ -553,10 +553,11 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	head = pipe->head;
 	was_empty = pipe_empty(head, pipe->tail);
 	chars = total_len & (PAGE_SIZE-1);
+	bool use_pipe_write_buf;
 	if (chars && !was_empty) {
-		if (!merge)
+		use_pipe_write_buf = false;
+		if (!merge) {
 			printk("merge predict wrong");
-		else {
 			struct pipe_buffer *buf = pipe_buf(pipe, head - 1);
 			int offset = buf->offset + buf->len;
 
@@ -583,6 +584,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 			}
 		}
 	} else {
+		use_pipe_write_buf = true;
 		if (merge)
 			printk("do not merge predict wrong");
 	}
@@ -599,7 +601,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		}
 
 		head = pipe->head;
-		if (!pipe_full(head, pipe->tail, pipe->max_usage)) {
+		if (!pipe_full(head, pipe->tail, pipe->max_usage) && (!use_pipe_write_buf || (i < pipe_write_buf_len))) {
 			struct pipe_buffer *buf;
 			struct page *page;
 			int copied;
@@ -670,6 +672,33 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		if (was_empty)
 			wake_up_interruptible_sync_poll(&pipe->rd_wait, EPOLLIN | EPOLLRDNORM);
 		kill_fasync(&pipe->fasync_readers, SIGIO, POLL_IN);
+
+		if (i == pipe_write_buf_len && use_pipe_write_buf) {
+			//printk("cpy");
+			total_to_copy = 0;
+			union pipe_index idx = { .head_tail = READ_ONCE(pipe->head_tail) };
+			unsigned int free_bufs = READ_ONCE(pipe->max_usage) - pipe_occupancy(idx.head, idx.tail);
+			for (i = 0; i < min3(PIPE_PREALLOC_MAX, free_bufs, DIV_ROUND_UP(total_len, PAGE_SIZE)); ++i) {
+				struct page *page = anon_pipe_get_page(pipe);
+				if (!page)
+					break;
+				pipe_write_buf[i].page = page;
+
+				int copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
+				if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
+					anon_pipe_put_page(pipe, page);
+					break;
+				}
+				pipe_write_buf[i].len = copied;
+				total_to_copy += copied;
+			}
+			pipe_write_buf_len = i;
+		}
+		/*
+		else {
+			printk("i: %d pipe_write_buf_len: %d", i, pipe_write_buf_len);
+		}
+		*/
 		wait_event_interruptible_exclusive(pipe->wr_wait, pipe_writable(pipe));
 		mutex_lock(&pipe->mutex);
 		was_empty = pipe_is_empty(pipe);
