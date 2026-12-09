@@ -556,29 +556,31 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	if (chars && !was_empty) {
 		if (!merge)
 			printk("merge predict wrong");
-		struct pipe_buffer *buf = pipe_buf(pipe, head - 1);
-		int offset = buf->offset + buf->len;
+		else {
+			struct pipe_buffer *buf = pipe_buf(pipe, head - 1);
+			int offset = buf->offset + buf->len;
 
-		if ((buf->flags & PIPE_BUF_FLAG_CAN_MERGE) &&
-		    offset + chars <= PAGE_SIZE) {
-			iov_iter_revert(from, total_to_copy);
-			for (i = 0; i < pipe_write_buf_len; i++)
-				anon_pipe_put_page(pipe, pipe_write_buf[i].page);
-			pipe_write_buf_len = 0;
-			total_to_copy = 0;
-			ret = pipe_buf_confirm(pipe, buf);
-			if (ret)
-				goto out;
+			if ((buf->flags & PIPE_BUF_FLAG_CAN_MERGE) &&
+			    offset + chars <= PAGE_SIZE) {
+				iov_iter_revert(from, total_to_copy);
+				for (i = 0; i < pipe_write_buf_len; i++)
+					anon_pipe_put_page(pipe, pipe_write_buf[i].page);
+				pipe_write_buf_len = 0;
+				total_to_copy = 0;
+				ret = pipe_buf_confirm(pipe, buf);
+				if (ret)
+					goto out;
 
-			ret = copy_page_from_iter(buf->page, offset, chars, from);
-			if (unlikely(ret < chars)) {
-				ret = -EFAULT;
-				goto out;
+				ret = copy_page_from_iter(buf->page, offset, chars, from);
+				if (unlikely(ret < chars)) {
+					ret = -EFAULT;
+					goto out;
+				}
+
+				buf->len += ret;
+				if (!iov_iter_count(from))
+					goto out;
 			}
-
-			buf->len += ret;
-			if (!iov_iter_count(from))
-				goto out;
 		}
 	} else {
 		if (merge)
