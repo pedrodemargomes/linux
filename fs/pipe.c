@@ -487,6 +487,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	struct pipe_write_buf pipe_write_buf[PIPE_PREALLOC_MAX];
 	int i = 0, pipe_write_buf_len = 0;
 	int total_to_copy = 0;
+	bool use_pipe_write_buf = false;
 	bool merge;
 
 	/*
@@ -514,6 +515,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		merge = true;
 	} else {
 		merge = false;
+		use_pipe_write_buf = true;
 		unsigned int free_bufs = READ_ONCE(pipe->max_usage) - pipe_occupancy(idx.head, idx.tail);
 		for (i = 0; i < min3(PIPE_PREALLOC_MAX, free_bufs, DIV_ROUND_UP(total_len, PAGE_SIZE)); ++i) {
 			struct page *page = anon_pipe_get_page(pipe);
@@ -553,38 +555,36 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	head = pipe->head;
 	was_empty = pipe_empty(head, pipe->tail);
 	chars = total_len & (PAGE_SIZE-1);
-	bool use_pipe_write_buf;
 	if (chars && !was_empty) {
-		use_pipe_write_buf = false;
-		if (!merge) {
-			printk("merge predict wrong");
-			struct pipe_buffer *buf = pipe_buf(pipe, head - 1);
-			int offset = buf->offset + buf->len;
+		struct pipe_buffer *buf = pipe_buf(pipe, head - 1);
+		int offset = buf->offset + buf->len;
 
-			if ((buf->flags & PIPE_BUF_FLAG_CAN_MERGE) &&
-			    offset + chars <= PAGE_SIZE) {
+		if ((buf->flags & PIPE_BUF_FLAG_CAN_MERGE) &&
+		    offset + chars <= PAGE_SIZE) {
+			if (!merge) {
+				use_pipe_write_buf = false;
+				printk("merge predict wrong");
 				iov_iter_revert(from, total_to_copy);
 				for (i = 0; i < pipe_write_buf_len; i++)
 					anon_pipe_put_page(pipe, pipe_write_buf[i].page);
 				pipe_write_buf_len = 0;
 				total_to_copy = 0;
-				ret = pipe_buf_confirm(pipe, buf);
-				if (ret)
-					goto out;
-
-				ret = copy_page_from_iter(buf->page, offset, chars, from);
-				if (unlikely(ret < chars)) {
-					ret = -EFAULT;
-					goto out;
-				}
-
-				buf->len += ret;
-				if (!iov_iter_count(from))
-					goto out;
 			}
+			ret = pipe_buf_confirm(pipe, buf);
+			if (ret)
+				goto out;
+
+			ret = copy_page_from_iter(buf->page, offset, chars, from);
+			if (unlikely(ret < chars)) {
+				ret = -EFAULT;
+				goto out;
+			}
+
+			buf->len += ret;
+			if (!iov_iter_count(from))
+				goto out;
 		}
 	} else {
-		use_pipe_write_buf = true;
 		if (merge)
 			printk("do not merge predict wrong");
 	}
@@ -641,7 +641,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 			buf->len = copied;
 			ret += copied;
 
-			if (!iov_iter_count(from) && !(i < pipe_write_buf_len))
+			if (!iov_iter_count(from) && (!use_pipe_write_buf || !(i < pipe_write_buf_len)))
 				break;
 
 			continue;
@@ -678,7 +678,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 			total_to_copy = 0;
 			union pipe_index idx = { .head_tail = READ_ONCE(pipe->head_tail) };
 			unsigned int free_bufs = READ_ONCE(pipe->max_usage) - pipe_occupancy(idx.head, idx.tail);
-			for (i = 0; i < min3(PIPE_PREALLOC_MAX, free_bufs, DIV_ROUND_UP(total_len, PAGE_SIZE)); ++i) {
+			for (i = 0; i < min3(PIPE_PREALLOC_MAX, free_bufs, DIV_ROUND_UP(iov_iter_count(from), PAGE_SIZE)); ++i) {
 				struct page *page = anon_pipe_get_page(pipe);
 				if (!page)
 					break;
@@ -693,6 +693,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 				total_to_copy += copied;
 			}
 			pipe_write_buf_len = i;
+			i = 0;
 		}
 		/*
 		else {
