@@ -207,6 +207,23 @@ static struct page *anon_pipe_get_page(struct pipe_inode_info *pipe)
 	return alloc_page(GFP_HIGHUSER | __GFP_ACCOUNT);
 }
 
+struct pipe_write_buf {
+        struct page *page;
+        size_t len;
+};
+
+static void anon_pipe_get_prealloc_pages(struct pipe_inode_info *pipe, struct pipe_write_buf *pipe_write_buf, int n)
+{
+	spin_lock(&pipe->prealloc.lock);
+	for (int i = 0; i < n; i++) {
+		struct page *page = anon_pipe_prealloc_pop(&pipe->prealloc);
+		if (!page)
+			break;
+		pipe_write_buf[i].page = page;
+	}
+	spin_unlock(&pipe->prealloc.lock);
+}
+
 static void anon_pipe_put_page(struct pipe_inode_info *pipe,
 			       struct page *page)
 {
@@ -468,11 +485,6 @@ static inline bool pipe_writable(const struct pipe_inode_info *pipe)
 		!READ_ONCE(pipe->readers);
 }
 
-struct pipe_write_buf {
-        struct page *page;
-        size_t len;
-};
-
 static ssize_t
 anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 {
@@ -516,13 +528,16 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	} else {
 		merge = false;
 		use_pipe_write_buf = true;
-		unsigned int free_bufs = READ_ONCE(pipe->max_usage) - pipe_occupancy(idx.head, idx.tail);
-		for (i = 0; i < min3(PIPE_PREALLOC_MAX, free_bufs, DIV_ROUND_UP(total_len, PAGE_SIZE)); ++i) {
-			struct page *page = anon_pipe_get_page(pipe);
-			if (!page)
-				break;
-			pipe_write_buf[i].page = page;
-
+		int n = min(PIPE_PREALLOC_MAX, DIV_ROUND_UP(total_len, PAGE_SIZE));
+		anon_pipe_get_prealloc_pages(pipe, pipe_write_buf, n);
+		for (i = 0; i < n; ++i) {
+			if (!pipe_write_buf[i].page) {
+				pipe_write_buf[i].page = alloc_page(GFP_HIGHUSER | __GFP_ACCOUNT);
+				if (!pipe_write_buf[i].page)
+					break;
+			}
+			
+			struct page *page = pipe_write_buf[i].page;
 			int copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
 			if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
 				anon_pipe_put_page(pipe, page);
@@ -601,7 +616,8 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		}
 
 		head = pipe->head;
-		if (!pipe_full(head, pipe->tail, pipe->max_usage) && (!use_pipe_write_buf || (i < pipe_write_buf_len))) {
+		bool isFull = pipe_full(head, pipe->tail, pipe->max_usage);
+		if (!isFull && (!use_pipe_write_buf || (i < pipe_write_buf_len))) {
 			struct pipe_buffer *buf;
 			struct page *page;
 			int copied;
@@ -674,16 +690,17 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		kill_fasync(&pipe->fasync_readers, SIGIO, POLL_IN);
 
 		if (i == pipe_write_buf_len && use_pipe_write_buf) {
-			//printk("cpy");
 			total_to_copy = 0;
-			union pipe_index idx = { .head_tail = READ_ONCE(pipe->head_tail) };
-			unsigned int free_bufs = READ_ONCE(pipe->max_usage) - pipe_occupancy(idx.head, idx.tail);
-			for (i = 0; i < min3(PIPE_PREALLOC_MAX, free_bufs, DIV_ROUND_UP(iov_iter_count(from), PAGE_SIZE)); ++i) {
-				struct page *page = anon_pipe_get_page(pipe);
-				if (!page)
-					break;
-				pipe_write_buf[i].page = page;
+			int n = min(PIPE_PREALLOC_MAX, DIV_ROUND_UP(iov_iter_count(from), PAGE_SIZE));
+			anon_pipe_get_prealloc_pages(pipe, pipe_write_buf, n);
+			for (i = 0; i < n; ++i) {
+				if (!pipe_write_buf[i].page) {
+					pipe_write_buf[i].page = alloc_page(GFP_HIGHUSER | __GFP_ACCOUNT);
+					if (!pipe_write_buf[i].page)
+						break;
+				}
 
+				struct page *page = pipe_write_buf[i].page;
 				int copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
 				if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
 					anon_pipe_put_page(pipe, page);
@@ -695,12 +712,9 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 			pipe_write_buf_len = i;
 			i = 0;
 		}
-		/*
-		else {
-			printk("i: %d pipe_write_buf_len: %d", i, pipe_write_buf_len);
+		if (isFull) {
+			wait_event_interruptible_exclusive(pipe->wr_wait, pipe_writable(pipe));
 		}
-		*/
-		wait_event_interruptible_exclusive(pipe->wr_wait, pipe_writable(pipe));
 		mutex_lock(&pipe->mutex);
 		was_empty = pipe_is_empty(pipe);
 		wake_next_writer = true;
