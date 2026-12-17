@@ -498,13 +498,15 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	ssize_t ret = 0;
 	size_t total_len = iov_iter_count(from);
 	ssize_t chars;
+	bool merge;
 	bool was_empty = false;
 	bool wake_next_writer = false;
-	struct pipe_write_buf pipe_write_buf[PIPE_PREALLOC_MAX];
 	int i = 0, pipe_write_buf_len = 0;
 	int total_to_copy = 0;
 	bool use_pipe_write_buf = false;
-	bool merge;
+	// TODO: Change according to the pipe size
+	unsigned int max_usage = pipe->max_usage > 32 ? 32 : pipe->max_usage;
+	struct pipe_write_buf pipe_write_buf[32];
 
 	/*
 	 * Reject writing to watch queue pipes before the point where we lock
@@ -532,7 +534,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	} else {
 		merge = false;
 		use_pipe_write_buf = true;
-		int n = min(PIPE_PREALLOC_MAX, DIV_ROUND_UP(total_len, PAGE_SIZE));
+		int n = min(max_usage, DIV_ROUND_UP(total_len, PAGE_SIZE));
 		int k = anon_pipe_get_prealloc_pages(pipe, pipe_write_buf, n);
 		for (i = 0; i < k; i++) {
 			struct page *page = pipe_write_buf[i].page;
@@ -703,7 +705,7 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 
 		if (i == pipe_write_buf_len && use_pipe_write_buf) {
 			total_to_copy = 0;
-			int n = min(PIPE_PREALLOC_MAX, DIV_ROUND_UP(iov_iter_count(from), PAGE_SIZE));
+			int n = min(max_usage, DIV_ROUND_UP(iov_iter_count(from), PAGE_SIZE));
 			int k = anon_pipe_get_prealloc_pages(pipe, pipe_write_buf, n);
 			for (i = 0; i < k; i++) {
 				struct page *page = pipe_write_buf[i].page;
