@@ -212,16 +212,20 @@ struct pipe_write_buf {
         size_t len;
 };
 
-static void anon_pipe_get_prealloc_pages(struct pipe_inode_info *pipe, struct pipe_write_buf *pipe_write_buf, int n)
+static int anon_pipe_get_prealloc_pages(struct pipe_inode_info *pipe, struct pipe_write_buf *pipe_write_buf, int n)
 {
+	int i;
+
 	spin_lock(&pipe->prealloc.lock);
-	for (int i = 0; i < n; i++) {
+	for (i = 0; i < n; i++) {
 		struct page *page = anon_pipe_prealloc_pop(&pipe->prealloc);
 		if (!page)
 			break;
 		pipe_write_buf[i].page = page;
 	}
 	spin_unlock(&pipe->prealloc.lock);
+	
+	return i;
 }
 
 static void anon_pipe_put_page(struct pipe_inode_info *pipe,
@@ -529,15 +533,23 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		merge = false;
 		use_pipe_write_buf = true;
 		int n = min(PIPE_PREALLOC_MAX, DIV_ROUND_UP(total_len, PAGE_SIZE));
-		anon_pipe_get_prealloc_pages(pipe, pipe_write_buf, n);
-		for (i = 0; i < n; ++i) {
-			if (!pipe_write_buf[i].page) {
-				pipe_write_buf[i].page = alloc_page(GFP_HIGHUSER | __GFP_ACCOUNT);
-				if (!pipe_write_buf[i].page)
-					break;
-			}
-			
+		int k = anon_pipe_get_prealloc_pages(pipe, pipe_write_buf, n);
+		for (i = 0; i < k; i++) {
 			struct page *page = pipe_write_buf[i].page;
+			int copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
+			if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
+				anon_pipe_put_page(pipe, page);
+				break;
+			}
+			pipe_write_buf[i].len = copied;
+			total_to_copy += copied;
+
+		}
+		for (; i < n; i++) {
+			struct page *page = alloc_page(GFP_HIGHUSER | __GFP_ACCOUNT);
+			if (!page)
+				break;
+			pipe_write_buf[i].page = page;
 			int copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
 			if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
 				anon_pipe_put_page(pipe, page);
@@ -692,15 +704,23 @@ anon_pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		if (i == pipe_write_buf_len && use_pipe_write_buf) {
 			total_to_copy = 0;
 			int n = min(PIPE_PREALLOC_MAX, DIV_ROUND_UP(iov_iter_count(from), PAGE_SIZE));
-			anon_pipe_get_prealloc_pages(pipe, pipe_write_buf, n);
-			for (i = 0; i < n; ++i) {
-				if (!pipe_write_buf[i].page) {
-					pipe_write_buf[i].page = alloc_page(GFP_HIGHUSER | __GFP_ACCOUNT);
-					if (!pipe_write_buf[i].page)
-						break;
-				}
-
+			int k = anon_pipe_get_prealloc_pages(pipe, pipe_write_buf, n);
+			for (i = 0; i < k; i++) {
 				struct page *page = pipe_write_buf[i].page;
+				int copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
+				if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
+					anon_pipe_put_page(pipe, page);
+					break;
+				}
+				pipe_write_buf[i].len = copied;
+				total_to_copy += copied;
+
+			}
+			for (; i < n; i++) {
+				struct page *page = alloc_page(GFP_HIGHUSER | __GFP_ACCOUNT);
+				if (!page)
+					break;
+				pipe_write_buf[i].page = page;
 				int copied = copy_page_from_iter(page, 0, PAGE_SIZE, from);
 				if (unlikely(copied < PAGE_SIZE && iov_iter_count(from))) {
 					anon_pipe_put_page(pipe, page);
